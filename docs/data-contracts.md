@@ -10,6 +10,14 @@ are enforced by dbt for every staging, intermediate, and mart model.
 have one row per unique valid `event_id`. `fct_events` is the event-level
 publication boundary.
 
+Blank or null event IDs and malformed structural records are rejected before
+staging by the loader, including malformed JSON, non-object JSON, missing
+fields, wrong scalar types, and invalid or timezone-naive timestamps. These
+row-level rejections increment the reported statistics and do not fail the load.
+Invalid event types and future timestamps on otherwise structurally valid
+records are accepted into raw and staging, then removed from intermediate and
+mart outputs.
+
 | Field | Type | Null rule and meaning |
 | --- | --- | --- |
 | `event_id` | `VARCHAR` | Non-null; producer event key. |
@@ -28,10 +36,12 @@ generator emits invalid event types to demonstrate observability. It is tagged
 `source_anomaly_observation`. The intermediate accepted-values test remains an
 error and proves clean outputs contain no such values.
 
-Duplicates retain the latest ingested row. Late historical events are accepted;
-future events are removed. Existing raw IDs are immutable, and deletes are not
-propagated. Freshness has no SLA in this local batch project; completeness is
-measured with raw, clean, and mart row counts after each run.
+For duplicate input records, the loader deterministically keeps the first
+occurrence of each `event_id`; later in-file occurrences are skipped. Existing
+raw IDs are immutable, so IDs already loaded are also skipped and deletes are
+not propagated. Late historical events are accepted. Freshness has no SLA in
+this local batch project; completeness is measured with raw, clean, and mart
+row counts after each run.
 
 ## `dim_users`
 
@@ -89,5 +99,5 @@ type change is breaking and requires a documented migration; additive nullable
 columns require contract and documentation updates before release.
 
 Valid minimized event: `event_id=e1`, UTC event time, `user_id=u1`,
-`event_type=interaction`. Invalid minimized event: blank `event_id`; staging
-observes it and the clean layer rejects it.
+`event_type=interaction`. Invalid minimized event: blank `event_id`; the loader
+rejects it before staging.

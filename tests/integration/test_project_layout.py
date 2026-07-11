@@ -65,6 +65,7 @@ class ProjectLayoutTest(unittest.TestCase):
     def test_lock_target_uses_pinned_pip_tools(self) -> None:
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
         lock = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+        task_script = (ROOT / "scripts" / "project_tasks.py").read_text(encoding="utf-8")
         metadata = (ROOT / "project.toml").read_text(encoding="utf-8")
 
         self.assertIn("lock:", makefile)
@@ -73,6 +74,10 @@ class ProjectLayoutTest(unittest.TestCase):
             makefile,
         )
         self.assertRegex(lock, r"(?m)^pip-tools==\d")
+        self.assertRegex(lock, r"(?m)^pip==\d")
+        self.assertRegex(lock, r"(?m)^setuptools==\d")
+        self.assertNotIn(str(ROOT), lock)
+        self.assertIn('"--allow-unsafe"', task_script)
         self.assertIn('lock = "make lock"', metadata)
 
 

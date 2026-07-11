@@ -91,6 +91,26 @@ def test_dbt_commands_receive_fixed_absolute_database_environment() -> None:
         assert kwargs["env"]["DUCKDB_PATH"] == expected_database
 
 
+def test_setup_installs_only_the_locked_requirements() -> None:
+    module = _load_tasks_module()
+    runner = RecordingRunner()
+    tasks = module.ProjectTasks(root=ROOT, runner=runner)
+
+    tasks.setup()
+
+    assert [command for command, _ in runner.calls] == [
+        ["python3.12", "-m", "venv", str(ROOT / ".venv")],
+        [
+            str(ROOT / ".venv/bin/python"),
+            "-m",
+            "pip",
+            "install",
+            "--requirement",
+            str(ROOT / "requirements.txt"),
+        ],
+    ]
+
+
 def test_clean_rejects_a_non_project_root(tmp_path: Path) -> None:
     module = _load_tasks_module()
 

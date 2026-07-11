@@ -69,7 +69,6 @@ class ProjectTasks:
             )
             raise
         python = self._venv_executable("python")
-        self._run([python, "-m", "pip", "install", "--upgrade", "pip"])
         self._run(
             [
                 python,
@@ -88,10 +87,11 @@ class ProjectTasks:
         self._run(
             [
                 str(pip_compile),
+                "--allow-unsafe",
                 "--strip-extras",
                 "--resolver=backtracking",
-                f"--output-file={self.root / 'requirements.txt'}",
-                str(self.root / "requirements.in"),
+                "--output-file=requirements.txt",
+                "requirements.in",
             ]
         )
 

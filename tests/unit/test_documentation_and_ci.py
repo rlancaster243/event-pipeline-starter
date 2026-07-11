@@ -147,6 +147,27 @@ def test_readme_covers_operation_results_quality_and_export_boundary() -> None:
         assert f"]({link})" in readme
 
 
+def test_data_contract_matches_loader_and_clean_layer_boundaries() -> None:
+    contract = " ".join(_read_project_file(ROOT / "docs/data-contracts.md").split()).lower()
+
+    assert "first occurrence of each `event_id`" in contract
+    assert "rejected before staging" in contract
+    assert "invalid event types and future timestamps" in contract
+    assert "accepted into raw and staging" in contract
+    assert "removed from intermediate and mart outputs" in contract
+    assert "row-level rejections" in contract
+    assert "do not fail the load" in contract
+
+
+def test_runbook_distinguishes_rejected_rows_from_system_failures() -> None:
+    runbook = " ".join(_read_project_file(ROOT / "docs/runbook.md").split())
+
+    assert "Ordinary row-level rejections do not roll back or fail the load" in runbook
+    assert "Database or system failures" in runbook
+    assert "nonzero exit" in runbook
+    assert "pre-run count unchanged" in runbook
+
+
 def test_all_markdown_guidance_has_no_unresolved_markers() -> None:
     unresolved_marker = re.compile(r"(?mi)^\s*(?:[-*]\s*)?(?:TODO|TBD)(?:\s*:|\s*$)")
     for path in GENERATED_DOCS:
