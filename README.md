@@ -1,5 +1,7 @@
 # Event Pipeline Starter
 
+Portfolio summary: [BADGE.md](BADGE.md)
+
 ## Problem
 
 This project is an inspectable local reference for engineers learning how to

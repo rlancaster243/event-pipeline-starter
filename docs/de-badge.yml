@@ -1,0 +1,67 @@
+badge:
+  id: de-event-pipeline-starter-v1
+  title: Event Pipeline Starter
+  type: data-engineering-project
+  status: portfolio-ready
+  curriculum:
+    primary: "01-foundations"
+    also_demonstrates:
+      - "02-ingestion"
+      - "03-modeling"
+      - "05-quality"
+  stack:
+    - python
+    - duckdb
+    - dbt
+    - make
+    - pytest
+    - mypy
+  competencies:
+    - grain-and-contracts
+    - deterministic-ingestion
+    - idempotent-loading
+    - layered-dbt-modeling
+    - contract-testing
+    - operational-runbook
+    - architecture-decision-records
+  pipeline:
+    flow: "generator -> jsonl -> loader -> duckdb raw -> dbt layers -> tests"
+    orchestration:
+      clean_state: make rebuild
+      incremental: make pipeline
+      strict_quality: make strict-transform
+  verification:
+    setup: make setup
+    clean_run: make rebuild
+    idempotency: "make pipeline && make pipeline"
+    tests: make test
+    strict_quality: make strict-transform
+    ci: .github/workflows/pipeline.yml
+  observed_metrics:
+    input_lines: 50000
+    raw_rows: 49970
+    staging_rows: 49970
+    fact_rows: 49950
+    users: 4998
+    daily_aggregates: 33553
+    second_run_accepted: 0
+    pytest_cases: 85
+  deliberate_anomalies:
+    duplicate_event_ids: 20
+    null_event_ids: 10
+    invalid_event_types: 10
+    future_timestamps: 10
+  evidence_artifacts:
+    - docs/problem-statement.md
+    - docs/data-contracts.md
+    - docs/data-model.md
+    - docs/architecture.md
+    - docs/runbook.md
+    - docs/learning-journal.md
+    - docs/decisions/0001-local-warehouse-and-orchestration.md
+  out_of_scope:
+    - realtime-streaming
+    - multi-writer-coordination
+    - airflow-scheduling
+    - cloud-warehouse-ops
+    - production-slas
