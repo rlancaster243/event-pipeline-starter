@@ -1,0 +1,17 @@
+[project]
+name = "Event Pipeline Starter"
+slug = "event-pipeline-starter"
+version = "0.1.0"
+curriculum_module = "01-foundations"
+platforms = ["linux", "macos"]
+shell = "posix"
+
+[commands]
+setup = "make setup"
+lock = "make lock"
+
+[validation]
+structural = "make structural-validation"
+tests = "python -m pytest"
+dbt_parse = "DUCKDB_PATH=\"$PWD/data/event_pipeline_starter.duckdb\" .venv/bin/dbt parse --project-dir transform/dbt --profiles-dir transform/dbt"
+dbt_debug = "make dbt-debug"

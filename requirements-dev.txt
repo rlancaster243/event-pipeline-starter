@@ -1,0 +1,2 @@
+# Compatibility entry point retained for the generated-project validator.
+-r requirements.txt

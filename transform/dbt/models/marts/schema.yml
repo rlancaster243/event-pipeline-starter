@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: mart_example
+    description: >
+      Zero-row teaching contract. Grain is one row per published example
+      entity, keyed by example_id. Replace this model with a consumer-facing
+      output and name that consumer in the contract.
+    columns:
+      - name: example_id
+        description: Stable identifier published to the example consumer.
+        data_tests:
+          - not_null
+          - unique
+      - name: observed_at
+        description: Published example event timestamp.

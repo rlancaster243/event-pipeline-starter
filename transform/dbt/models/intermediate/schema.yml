@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: int_example
+    description: >
+      Zero-row teaching contract. Grain is one row per normalized example
+      record, keyed by example_id. Replace this model with reusable logic and
+      document every join's cardinality.
+    columns:
+      - name: example_id
+        description: Stable identifier retained from staging.
+        data_tests:
+          - not_null
+          - unique
+      - name: observed_at
+        description: Normalized example event timestamp.

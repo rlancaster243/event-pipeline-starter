@@ -1,0 +1,7 @@
+# Direct dependencies for the local Python 3.12 pipeline.
+duckdb
+dbt-duckdb
+pandas
+Faker
+pytest
+pip-tools==7.5.3
