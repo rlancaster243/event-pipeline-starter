@@ -1,6 +1,8 @@
 # Airflow DAGs
 
-Airflow is not used by Event Pipeline Starter. This directory is a
-documentation-only placeholder retained to satisfy the shared project layout.
-Pipeline commands will remain local and explicit unless a later decision
-records an orchestration requirement.
+Airflow is not used and is intentionally out of scope for Event Pipeline
+Starter. The pipeline is orchestrated through the project Makefile and fixed
+Python task runner. This directory contains no DAG implementation.
+
+Introduce Airflow only after a documented scheduling, retry, or distributed
+execution requirement changes the local orchestration decision.

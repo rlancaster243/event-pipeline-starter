@@ -1,105 +1,105 @@
 # Event Pipeline Starter
 
-Project slug: `event-pipeline-starter`
+## Problem
 
-## Outcome
+This project is an inspectable local reference for engineers learning how to
+turn event records into trustworthy analytical tables. It demonstrates
+deterministic generation, transactional and idempotent ingestion, explicit
+model grains, and executable quality controls without external infrastructure.
+See the [problem statement](docs/problem-statement.md) and
+[source inventory](docs/source-inventory.md).
 
-Build a small, inspectable event pipeline locally while learning explicit data
-contracts, idempotent loading, and dimensional modeling.
+## Architecture
 
-## Stack and current scope
-
-The project targets Python 3.12 with DuckDB, dbt-duckdb, pandas, Faker, and
-pytest. Dependency intent lives in `requirements.in`; the resolved Python 3.12
-environment, including pip-tools 7.5.3 for lock generation, is committed in
-`requirements.txt`.
-
-This first project and its Makefile support Linux and macOS with a POSIX shell
-only.
-
-This starter currently contains configuration and documentation only. The event
-generator, loader, and dbt event models are intentionally deferred. Airflow is
-not used; its directories are documentation-only stubs retained for the shared
-project layout.
-
-## Start here
-
-1. Answer the prompts in `docs/problem-statement.md`.
-2. Record source evidence in `docs/source-inventory.md`.
-3. Define grain and ownership in `docs/data-contracts.md`.
-4. Draw the smallest source-to-consumer path in `docs/architecture.md`.
-5. Read the guidance in each `data/raw`, `data/interim`, and `data/processed`
-   README before adding local data.
-
-## Setup and checks
-
-Install Python 3.12 before setup. Python must include `venv` and `ensurepip`;
-on Debian or Ubuntu, install the OS prerequisite first:
-
-```bash
-sudo apt-get install python3.12-venv
+```text
+Python generator -> JSONL -> idempotent loader -> DuckDB raw
+  -> dbt staging -> intermediate -> dim/fact/aggregate -> dbt + pytest
 ```
 
-Then run setup from this project directory:
+The generator writes 50,000 deterministic synthetic records. The loader rejects
+malformed records, keeps the first occurrence of each `event_id`, and inserts
+only IDs absent from `raw.events` in one transaction. dbt normalizes, filters,
+models, and tests the retained data. Details: [architecture](docs/architecture.md),
+[contracts](docs/data-contracts.md), and [data model](docs/data-model.md).
+
+## Model grains
+
+| Relation | Exact grain |
+| --- | --- |
+| `raw.events` | One row per accepted unique `event_id` ever loaded. |
+| `analytics_staging.stg_events` | One row per row in `raw.events`. |
+| `analytics_intermediate.int_valid_events` | One row per unique valid `event_id`. |
+| `analytics_marts.fct_events` | One row per valid `event_id`. |
+| `analytics_marts.dim_users` | One row per non-null `user_id`. |
+| `analytics_marts.agg_daily_engagement` | One row per `(event_date, application_id, country_code)`, including null country as the unknown group. |
+
+## Prerequisites and setup
+
+Linux and macOS, a POSIX shell, `make`, and Python 3.12 with `venv`/`ensurepip`
+are required. On Debian/Ubuntu, install `python3.12-venv`, then run:
 
 ```bash
 make setup
-```
-
-Activate the environment from a POSIX shell:
-
-```bash
 . .venv/bin/activate
 ```
 
-Run the standalone, project-local checks:
+`make setup` creates `.venv` and installs the exact versions in
+`requirements.txt`; it requires network access to the configured package index.
+No database server, credentials, or secrets are required.
+
+## Run and rebuild
 
 ```bash
-make structural-validation
-python -m pytest
+make rebuild          # remove generated artifacts, then run the complete pipeline
+make pipeline         # incremental/idempotent run; preserves the existing database
+make strict-transform # fail on warnings except the deliberate tagged source warning
+make clean-artifacts  # remove generated JSONL, DuckDB, dbt, pytest, and typecheck artifacts
 ```
 
-`make structural-validation` runs the local standard-library unit and
-integration structure checks. It does not depend on the project factory.
+Both aggregate runs generate, load, run normal dbt validation, run strict dbt
+validation, and execute pytest. Use `make rebuild` for clean-state reproduction
+and CI; use `make pipeline` to prove rerun safety. The
+[runbook](docs/runbook.md) covers diagnosis and recovery.
 
-When this project remains inside the factory repository, the factory-level
-validator is an optional additional OS-command check. Run it separately from the
-repository root:
+## Observed reference run
 
-```bash
-python3 scripts/validate_project.py projects/event-pipeline-starter
-```
+With the committed seed and default 50,000-record input, a clean local run
+observed 50,000 rows read, 49,970 rows in raw and staging, 49,950 valid
+intermediate/fact rows, 4,998 users, and 33,553 daily aggregate rows. An
+immediate second `make pipeline` accepted 0 rows and preserved those relation
+counts. These are observed values from the deterministic fixture, not general
+volume guarantees; timestamps such as `ingested_at` and build time vary.
 
-## Updating dependencies
+## Quality controls
 
-Edit `requirements.in`, activate the environment, then regenerate the committed
-lock with the pinned pip-tools version installed by `make setup`:
+The loader validates JSON shape, scalar types, timezone-aware timestamps, and
+nonblank event IDs before a transactional insert. A primary key plus anti-join
+makes ingestion idempotent. Enforced dbt contracts and source, uniqueness,
+relationship, accepted-value, future-time, aggregate-grain, rate-bound, and unit
+tests protect the models; pytest covers generation, loading, orchestration, and
+layout.
 
-```bash
-make lock
-```
+Normal dbt build deliberately emits one warning because the fixture includes
+invalid source event types. The warning is tagged
+`source_anomaly_observation`; the `strict_build` selector excludes only that
+observation and uses `--warn-error`, while clean-layer tests remain strict.
 
-The dbt profile reads only `DUCKDB_PATH`. The Makefile derives an absolute local
-path, so no database server or credentials are required:
+## Limitations
 
-```bash
-DUCKDB_PATH="$(pwd)/data/event_pipeline_starter.duckdb" \
-  .venv/bin/dbt parse --project-dir transform/dbt --profiles-dir transform/dbt
-make dbt-debug
-```
+Data is synthetic, the warehouse is local DuckDB, and execution is a local
+batch. There is no production retention or freshness SLA, multi-writer
+coordination, correction/delete propagation, Airflow orchestration, cloud
+deployment, or real-time processing.
 
-Remove generated local artifacts without deleting guidance files:
+## Standalone export and CI
 
-```bash
-make clean-artifacts
-```
+The project-local workflow at `.github/workflows/pipeline.yml` installs locked
+dependencies and runs a clean-state rebuild with Python 3.12. GitHub does not
+discover nested workflows while this project remains under `projects/` in the
+Data Engineering Agent OS monorepo; it becomes active when this directory is
+exported as a standalone repository root. No duplicate monorepo workflow is
+maintained.
 
-The structural checks use Python's standard-library `unittest`; pytest is ready
-for pipeline tests in later tasks. `requirements-dev.txt` remains as a
-compatibility entry point for the shared project validator and delegates to the
-lock file.
-
-## Safety
-
-Use synthetic or minimized non-sensitive samples. Keep credentials in a local
-ignored `.env`; `.env.example` contains names and explanations only.
+Further evidence and rationale:
+[learning journal](docs/learning-journal.md) and
+[ADR 0001](docs/decisions/0001-local-warehouse-and-orchestration.md).
