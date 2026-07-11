@@ -13,16 +13,106 @@ See the [problem statement](docs/problem-statement.md) and
 
 ## Architecture
 
-```text
-Python generator -> JSONL -> idempotent loader -> DuckDB raw
-  -> dbt staging -> intermediate -> dim/fact/aggregate -> dbt + pytest
+### Design intent
+
+This repository is a bounded local experiment whose aim is to learn the
+formative processes and pitfalls of each stage in an event analytics pipeline —
+from synthetic production through ingestion, modeling, and validation. It is not
+a production platform; it makes grain, replay behavior, and quality failures
+executable and inspectable in one project.
+
+DuckDB was chosen for simplicity and testing: a single local file needs no
+database server, credentials, or cloud provisioning, while still providing
+transactions, SQL, primary keys, and native dbt integration. That keeps focus on
+pipeline mechanics rather than infrastructure. Full tradeoffs are recorded in
+[ADR 0001](docs/decisions/0001-local-warehouse-and-orchestration.md).
+
+Scope is intentionally limited to synthetic batch data and Make/Python
+orchestration. Airflow, cloud services, multi-writer loading, and real-time
+processing are out of scope; see [Limitations](#limitations).
+
+### Data lineage
+
+```mermaid
+flowchart LR
+  subgraph synthesis [1_Synthesis]
+    Gen["generate_events.py\nfixed seed + anomalies"]
+  end
+
+  subgraph rawFile [2_RawFile]
+    JSONL["data/raw/events.jsonl\n50k JSONL lines"]
+  end
+
+  subgraph ingestion [3_Ingestion]
+    Loader["load_events.py\ntransactional loader"]
+  end
+
+  subgraph warehouse [4_Warehouse]
+    Raw["DuckDB raw.events\nPK on event_id"]
+  end
+
+  subgraph dbtStaging [5_dbt_Staging]
+    Stg["stg_events\nnormalize + expose anomalies"]
+  end
+
+  subgraph dbtIntermediate [6_dbt_Intermediate]
+    Int["int_valid_events\nfilter + dedupe valid IDs"]
+  end
+
+  subgraph dbtMarts [7_dbt_Marts]
+    Fct["fct_events"]
+    Dim["dim_users"]
+    Agg["agg_daily_engagement"]
+  end
+
+  subgraph validation [8_Validation]
+    DbtTests["dbt build + contracts/tests\nnormal + strict_build"]
+    Pytest["pytest\n85 cases"]
+  end
+
+  Gen --> JSONL --> Loader --> Raw --> Stg --> Int
+  Int --> Fct
+  Int --> Dim
+  Int --> Agg
+  Fct --> DbtTests
+  Dim --> DbtTests
+  Agg --> DbtTests
+  Loader --> Pytest
+  Gen --> Pytest
 ```
+
+### Pipeline stages
+
+| Stage | Artifact / relation | What happens | Why | Pitfalls surfaced |
+| --- | --- | --- | --- | --- |
+| 1. Synthesis | [generate_events.py](ingestion/src/generate_events.py) → `data/raw/events.jsonl` | 50,000 deterministic rows with a fixed seed; deliberate anomalies (20 duplicate IDs, 10 null IDs, 10 invalid types, 10 future timestamps); atomic write/fsync/replace | Reproducible fixture without external APIs; anomalies teach where quality breaks | Partial writes, non-deterministic sources, hiding bad data in a happy-path-only fixture |
+| 2. Raw file | `data/raw/events.jsonl` | Line-delimited JSON on disk between producer and loader | Inspectable handoff that mimics batch file landing | Schema drift, encoding issues, file-level vs row-level failure |
+| 3. Ingestion | [load_events.py](ingestion/src/load_events.py) | Parse and validate structure; reject malformed rows; first-wins in-file dedupe; anti-join skip of existing IDs; single transaction insert | Idempotent replay; append-only raw history; structural rejects counted, not fatal | Duplicate semantics, timezone-naive timestamps, silent vs loud rejection, partial batch commits |
+| 4. Raw warehouse | `raw.events` in `data/event_pipeline_starter.duckdb` | DuckDB table with primary key on `event_id`; retains source anomalies such as invalid types and future times | Durable warehouse boundary; raw preserves source fidelity for observability | Append-only immutability (no corrections/deletes), conflating raw acceptance with analytic validity |
+| 5. Staging | [stg_events.sql](transform/dbt/models/staging/stg_events.sql) | Trim and normalize casing; derive `event_date` in UTC; one row per raw record | Clean presentation without dropping observable source problems | Normalization changing meaning; timezone/session assumptions |
+| 6. Intermediate | [int_valid_events.sql](transform/dbt/models/intermediate/int_valid_events.sql) | Filter required keys, allowed event types, and non-future times; rank-dedupe by `ingested_at` | Single clean event grain for all downstream models | Splitting reject-at-load vs reject-at-transform; duplicate resolution policy |
+| 7. Marts | [fct_events](transform/dbt/models/marts/fct_events.sql), [dim_users](transform/dbt/models/marts/dim_users.sql), [agg_daily_engagement](transform/dbt/models/marts/agg_daily_engagement.sql) | Event, user, and daily engagement grains with explicit metrics | Analyst-ready tables with documented grains | Grain drift, aggregate double-counting, metric definition ambiguity |
+| 8. Validation | dbt selectors/tests + [project_tasks.py](scripts/project_tasks.py) | Normal dbt build (warn on tagged source anomaly); `strict_build` (warn-as-error otherwise); contracts and custom tests; pytest on generator, loader, and orchestration | Executable quality policy, not documentation-only | Warning fatigue vs strictness; tests that do not match real failure boundaries |
 
 The generator writes 50,000 deterministic synthetic records. The loader rejects
 malformed records, keeps the first occurrence of each `event_id`, and inserts
 only IDs absent from `raw.events` in one transaction. dbt normalizes, filters,
-models, and tests the retained data. Details: [architecture](docs/architecture.md),
-[contracts](docs/data-contracts.md), and [data model](docs/data-model.md).
+models, and tests the retained data. Field-level rules and exact relation
+grains are in [architecture](docs/architecture.md), [contracts](docs/data-contracts.md),
+and [data model](docs/data-model.md).
+
+### Orchestration
+
+[scripts/project_tasks.py](scripts/project_tasks.py) implements the pipeline
+behind the Makefile:
+
+```text
+make generate → make load → dbt build → strict_build → pytest
+```
+
+`make pipeline` reruns this path incrementally; an immediate second run accepts
+0 rows and preserves relation counts, proving idempotency. `make rebuild` removes
+generated artifacts first for clean-state reproduction and CI.
 
 ## Model grains
 
