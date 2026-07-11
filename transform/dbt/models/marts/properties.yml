@@ -1,0 +1,162 @@
+version: 2
+
+models:
+  - name: dim_users
+    description: >
+      User activity summary. Grain: one row per user.
+      primary_country_code is the user's most frequent event country, with
+      country code ascending as the deterministic tie-breaker.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: user_id
+        description: Unique user identifier.
+        data_type: varchar
+        data_tests:
+          - unique
+          - not_null
+      - name: first_seen_at
+        description: Earliest valid event timestamp observed for the user.
+        data_type: timestamp with time zone
+      - name: last_seen_at
+        description: Latest valid event timestamp observed for the user.
+        data_type: timestamp with time zone
+      - name: primary_country_code
+        description: Most frequent nonblank event country, or null when no country is known.
+        data_type: varchar
+      - name: total_events
+        description: Number of valid events observed for the user.
+        data_type: bigint
+
+  - name: fct_events
+    description: "Published valid events. Grain: one row per valid event."
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: event_id
+        description: Unique event identifier.
+        data_type: varchar
+        data_tests:
+          - unique
+          - not_null
+      - name: event_timestamp
+        description: Timezone-aware timestamp when the valid event occurred.
+        data_type: timestamp with time zone
+      - name: event_date
+        description: UTC calendar date of the event.
+        data_type: date
+      - name: user_id
+        description: User associated with the event.
+        data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_users')
+                field: user_id
+      - name: application_id
+        description: Normalized application that emitted the event.
+        data_type: varchar
+      - name: event_type
+        description: Valid normalized event category.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [foreground, impression, interaction, completion]
+      - name: country_code
+        description: Normalized event country, or null when the source country was blank.
+        data_type: varchar
+      - name: content_type
+        description: Normalized producer-supplied content category.
+        data_type: varchar
+      - name: success
+        description: Producer success flag for the event.
+        data_type: boolean
+      - name: ingested_at
+        description: Timezone-aware timestamp when ingestion persisted the retained event.
+        data_type: timestamp with time zone
+
+  - name: agg_daily_engagement
+    description: >
+      Daily engagement metrics. Grain: one row per event date, application,
+      and country. completion_rate is successful completions divided by all
+      completions, and is zero when there are no completions.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: event_date
+        description: UTC event calendar date for the metric group.
+        data_type: date
+        data_tests:
+          - not_null
+      - name: application_id
+        description: Application identifier for the metric group.
+        data_type: varchar
+        data_tests:
+          - not_null
+      - name: country_code
+        description: Country code for the metric group; null denotes unknown source country.
+        data_type: varchar
+      - name: event_count
+        description: Count of valid events in the aggregate group.
+        data_type: bigint
+      - name: active_users
+        description: Count of distinct users with a valid event in the aggregate group.
+        data_type: bigint
+      - name: interaction_count
+        description: Count of valid events whose event_type is interaction.
+        data_type: hugeint
+      - name: completion_count
+        description: Count of valid events whose event_type is completion.
+        data_type: hugeint
+      - name: successful_completion_count
+        description: Count of completion events whose success flag is true.
+        data_type: hugeint
+      - name: completion_rate
+        description: Successful completions divided by completions, or zero when no completions exist.
+        data_type: double
+
+unit_tests:
+  - name: dim_users_breaks_country_ties_by_code
+    description: Chooses the alphabetically first non-null country when event counts tie.
+    model: dim_users
+    given:
+      - input: ref('int_valid_events')
+        rows:
+          - {user_id: tie-user, event_timestamp: '2024-01-01 10:00:00+00', country_code: US}
+          - {user_id: tie-user, event_timestamp: '2024-01-02 10:00:00+00', country_code: CA}
+    expect:
+      rows:
+        - {user_id: tie-user, first_seen_at: '2024-01-01 10:00:00+00', last_seen_at: '2024-01-02 10:00:00+00', primary_country_code: CA, total_events: 2}
+
+  - name: dim_users_ignores_blank_countries_and_preserves_users
+    description: Excludes null country candidates without dropping users that have no known country.
+    model: dim_users
+    given:
+      - input: ref('int_valid_events')
+        rows:
+          - {user_id: mixed-user, event_timestamp: '2024-01-01 10:00:00+00', country_code: '   '}
+          - {user_id: mixed-user, event_timestamp: '2024-01-02 10:00:00+00', country_code: US}
+          - {user_id: unknown-country-user, event_timestamp: '2024-01-03 10:00:00+00', country_code: ''}
+    expect:
+      rows:
+        - {user_id: mixed-user, first_seen_at: '2024-01-01 10:00:00+00', last_seen_at: '2024-01-02 10:00:00+00', primary_country_code: US, total_events: 2}
+        - {user_id: unknown-country-user, first_seen_at: '2024-01-03 10:00:00+00', last_seen_at: '2024-01-03 10:00:00+00', primary_country_code: null, total_events: 1}
+
+  - name: completion_rate_handles_successes_and_zero_completions
+    description: Completion rate uses only completion events and safely handles a zero denominator.
+    model: agg_daily_engagement
+    given:
+      - input: ref('int_valid_events')
+        rows:
+          - {event_id: e1, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: u1, application_id: web, event_type: completion, country_code: US, content_type: video, success: true, ingested_at: '2024-01-02 00:00:00+00'}
+          - {event_id: e2, event_timestamp: '2024-01-01 11:00:00+00', event_date: '2024-01-01', user_id: u2, application_id: web, event_type: completion, country_code: US, content_type: video, success: false, ingested_at: '2024-01-02 00:00:00+00'}
+          - {event_id: e3, event_timestamp: '2024-01-01 12:00:00+00', event_date: '2024-01-01', user_id: u1, application_id: tv, event_type: interaction, country_code: CA, content_type: live, success: true, ingested_at: '2024-01-02 00:00:00+00'}
+    expect:
+      rows:
+        - {event_date: '2024-01-01', application_id: web, country_code: US, event_count: 2, active_users: 2, interaction_count: 0, completion_count: 2, successful_completion_count: 1, completion_rate: 0.5}
+        - {event_date: '2024-01-01', application_id: tv, country_code: CA, event_count: 1, active_users: 1, interaction_count: 1, completion_count: 0, successful_completion_count: 0, completion_rate: 0.0}

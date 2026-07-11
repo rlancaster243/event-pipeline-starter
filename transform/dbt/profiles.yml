@@ -4,4 +4,7 @@ event_pipeline_starter:
     dev:
       type: duckdb
       path: "{{ env_var('DUCKDB_PATH') }}"
+      schema: analytics
       threads: 4
+      settings:
+        TimeZone: "{{ env_var('DUCKDB_TIMEZONE', 'UTC') }}"

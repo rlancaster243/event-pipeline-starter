@@ -1,0 +1,70 @@
+version: 2
+
+models:
+  - name: int_valid_events
+    description: >
+      Deduplicated events that satisfy identifier, timestamp, and event-type rules.
+      Grain: one row per unique valid event.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: event_id
+        description: Unique trimmed event identifier.
+        data_type: varchar
+        data_tests:
+          - unique
+          - not_null
+      - name: user_id
+        description: Trimmed identifier for the associated user.
+        data_type: varchar
+        data_tests:
+          - not_null
+      - name: event_timestamp
+        description: Timezone-aware event timestamp that is not in the future.
+        data_type: timestamp with time zone
+        data_tests:
+          - not_null
+      - name: event_date
+        description: UTC calendar date inherited from the staged event timestamp.
+        data_type: date
+      - name: application_id
+        description: Non-null normalized application identifier.
+        data_type: varchar
+      - name: event_type
+        description: Valid normalized event category.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [foreground, impression, interaction, completion]
+      - name: country_code
+        description: Normalized country code, or null when the source value was blank.
+        data_type: varchar
+      - name: content_type
+        description: Normalized producer-supplied content category.
+        data_type: varchar
+      - name: success
+        description: Producer success flag for the event.
+        data_type: boolean
+      - name: ingested_at
+        description: Timezone-aware timestamp of the retained ingestion occurrence.
+        data_type: timestamp with time zone
+
+unit_tests:
+  - name: valid_events_deduplicate_and_filter_invalid_records
+    description: Keeps the latest ingested duplicate and removes invalid identifiers, types, and timestamps.
+    model: int_valid_events
+    given:
+      - input: ref('stg_events')
+        rows:
+          - {event_id: duplicate, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: old_user, application_id: web, event_type: interaction, country_code: US, content_type: video, success: false, ingested_at: '2024-01-01 11:00:00+00'}
+          - {event_id: duplicate, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: current_user, application_id: web, event_type: interaction, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}
+          - {event_id: null, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: u1, application_id: web, event_type: foreground, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}
+          - {event_id: missing-user, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: null, application_id: web, event_type: foreground, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}
+          - {event_id: missing-application, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: u1, application_id: null, event_type: foreground, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}
+          - {event_id: future, event_timestamp: '2099-01-01 10:00:00+00', event_date: '2099-01-01', user_id: u1, application_id: web, event_type: foreground, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}
+          - {event_id: invalid-type, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: u1, application_id: web, event_type: invalid, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}
+    expect:
+      rows:
+        - {event_id: duplicate, event_timestamp: '2024-01-01 10:00:00+00', event_date: '2024-01-01', user_id: current_user, application_id: web, event_type: interaction, country_code: US, content_type: video, success: true, ingested_at: '2024-01-01 12:00:00+00'}

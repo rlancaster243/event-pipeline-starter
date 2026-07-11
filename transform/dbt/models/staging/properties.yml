@@ -1,0 +1,81 @@
+version: 2
+
+models:
+  - name: stg_events
+    description: >
+      Source-conformed events with normalized identifiers and categorical values.
+      Grain: one row per ingested event record.
+    config:
+      contract:
+        enforced: true
+    columns:
+      - name: event_id
+        description: Trimmed event identifier supplied by the producer.
+        data_type: varchar
+        data_tests:
+          - not_null
+      - name: user_id
+        description: Trimmed identifier for the user associated with the event.
+        data_type: varchar
+        data_tests:
+          - not_null
+      - name: event_timestamp
+        description: Timezone-aware timestamp when the event occurred.
+        data_type: timestamp with time zone
+        data_tests:
+          - not_null
+      - name: event_date
+        description: UTC calendar date derived from event_timestamp, independent of session timezone.
+        data_type: date
+      - name: application_id
+        description: Lowercase identifier of the application that emitted the event.
+        data_type: varchar
+      - name: event_type
+        description: Lowercase producer-supplied event category; invalid source values remain visible here.
+        data_type: varchar
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [foreground, impression, interaction, completion]
+              config:
+                severity: warn
+                tags: [source_anomaly_observation]
+      - name: country_code
+        description: Uppercase producer-supplied country code; blank or whitespace-only values are null.
+        data_type: varchar
+      - name: content_type
+        description: Lowercase category of content involved in the event.
+        data_type: varchar
+      - name: success
+        description: Boolean success indicator supplied by the producer.
+        data_type: boolean
+      - name: ingested_at
+        description: Timezone-aware timestamp when ingestion persisted the event.
+        data_type: timestamp with time zone
+
+unit_tests:
+  - name: event_date_uses_utc_at_date_boundaries
+    description: Derives event_date after converting offset timestamps to UTC.
+    model: stg_events
+    given:
+      - input: source('raw', 'events')
+        rows:
+          - {event_id: before-utc-midnight, event_timestamp: '2024-01-01 00:30:00+01', user_id: u1, application_id: web, event_type: impression, country_code: US, content_type: article, success: true, ingested_at: '2024-01-01 01:00:00+00'}
+          - {event_id: after-utc-midnight, event_timestamp: '2023-12-31 23:30:00-02', user_id: u2, application_id: web, event_type: impression, country_code: CA, content_type: article, success: true, ingested_at: '2024-01-01 02:00:00+00'}
+    expect:
+      rows:
+        - {event_id: before-utc-midnight, event_date: '2023-12-31'}
+        - {event_id: after-utc-midnight, event_date: '2024-01-01'}
+
+  - name: blank_country_codes_normalize_to_null
+    description: Treats empty and whitespace-only country codes as unknown.
+    model: stg_events
+    given:
+      - input: source('raw', 'events')
+        rows:
+          - {event_id: empty-country, event_timestamp: '2024-01-01 00:00:00+00', user_id: u1, application_id: web, event_type: impression, country_code: '', content_type: article, success: true, ingested_at: '2024-01-01 01:00:00+00'}
+          - {event_id: whitespace-country, event_timestamp: '2024-01-01 00:00:00+00', user_id: u2, application_id: web, event_type: impression, country_code: '   ', content_type: article, success: true, ingested_at: '2024-01-01 01:00:00+00'}
+    expect:
+      rows:
+        - {event_id: empty-country, country_code: null}
+        - {event_id: whitespace-country, country_code: null}

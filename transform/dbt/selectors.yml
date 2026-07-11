@@ -1,0 +1,10 @@
+selectors:
+  - name: strict_build
+    description: Build everything except the expected raw-source anomaly observation.
+    definition:
+      intersection:
+        - method: fqn
+          value: "*"
+        - exclude:
+            - method: tag
+              value: source_anomaly_observation
