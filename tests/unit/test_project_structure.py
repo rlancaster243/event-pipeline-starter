@@ -27,10 +27,21 @@ class ProjectStructureTest(unittest.TestCase):
             "pandas",
             "Faker",
             "pytest",
+            "mypy",
+            "pandas-stubs",
             "pip-tools",
         ):
             self.assertIn(dependency, requirements_input)
         self.assertTrue((ROOT / "requirements.txt").is_file())
+
+    def test_ingestion_has_strict_typecheck_target(self) -> None:
+        makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+
+        self.assertIn("typecheck:", makefile)
+        self.assertIn(
+            ".venv/bin/mypy --strict ingestion/src ingestion/tests",
+            makefile,
+        )
 
 
 if __name__ == "__main__":

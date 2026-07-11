@@ -86,6 +86,8 @@ jsonschema-specifications==2025.9.1
     # via jsonschema
 leather==0.4.1
     # via agate
+librt==0.13.0
+    # via mypy
 markupsafe==3.0.3
     # via jinja2
 mashumaro==3.14
@@ -97,10 +99,16 @@ more-itertools==10.8.0
     # via dbt-semantic-interfaces
 msgpack==1.2.1
     # via mashumaro
+mypy==1.19.1
+    # via -r requirements.in
+mypy-extensions==1.1.0
+    # via mypy
 networkx==3.6.1
     # via dbt-core
 numpy==2.5.1
-    # via pandas
+    # via
+    #   pandas
+    #   pandas-stubs
 orderly-set==5.5.0
     # via deepdiff
 packaging==26.2
@@ -111,12 +119,15 @@ packaging==26.2
     #   wheel
 pandas==3.0.3
     # via -r requirements.in
+pandas-stubs==3.0.3.260530
+    # via -r requirements.in
 parsedatetime==2.6
     # via agate
 pathspec==0.12.1
     # via
     #   dbt-common
     #   dbt-core
+    #   mypy
 pip-tools==7.5.3
     # via -r requirements.in
 pluggy==1.6.0
@@ -186,6 +197,7 @@ typing-extensions==4.16.0
     #   dbt-core
     #   dbt-semantic-interfaces
     #   mashumaro
+    #   mypy
     #   pydantic
     #   pydantic-core
     #   referencing

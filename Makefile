@@ -2,7 +2,7 @@ PYTHON ?= python3.12
 PROJECT_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 DUCKDB_PATH ?= $(PROJECT_ROOT)/data/event_pipeline_starter.duckdb
 
-.PHONY: setup lock structural-validation dbt-debug clean-artifacts
+.PHONY: setup lock structural-validation typecheck dbt-debug clean-artifacts
 
 setup:
 	@if ! $(PYTHON) -m venv .venv; then \
@@ -22,6 +22,9 @@ lock:
 structural-validation:
 	$(PYTHON) tests/unit/test_project_structure.py
 	$(PYTHON) tests/integration/test_project_layout.py
+
+typecheck:
+	.venv/bin/mypy --strict ingestion/src ingestion/tests --explicit-package-bases
 
 dbt-debug:
 	DUCKDB_PATH="$(DUCKDB_PATH)" .venv/bin/dbt debug --project-dir transform/dbt --profiles-dir transform/dbt

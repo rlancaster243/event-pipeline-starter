@@ -4,4 +4,6 @@ dbt-duckdb
 pandas
 Faker
 pytest
+mypy
+pandas-stubs
 pip-tools==7.5.3
