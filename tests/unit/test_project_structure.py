@@ -39,7 +39,7 @@ class ProjectStructureTest(unittest.TestCase):
 
         self.assertIn("typecheck:", makefile)
         self.assertIn(
-            ".venv/bin/mypy --strict ingestion/src ingestion/tests",
+            '"./.venv/bin/python" "./scripts/project_tasks.py" typecheck',
             makefile,
         )
 

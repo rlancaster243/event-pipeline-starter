@@ -40,16 +40,25 @@ class ProjectLayoutTest(unittest.TestCase):
     def test_structural_validation_is_project_local(self) -> None:
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
 
-        self.assertIn("$(PYTHON) tests/unit/test_project_structure.py", makefile)
-        self.assertIn("$(PYTHON) tests/integration/test_project_layout.py", makefile)
+        self.assertIn(
+            '"./.venv/bin/python" "./scripts/project_tasks.py" '
+            "structural-validation",
+            makefile,
+        )
         self.assertNotIn("../../scripts", makefile)
 
     def test_setup_documents_actionable_venv_failure(self) -> None:
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+        task_script = (
+            ROOT / "scripts" / "project_tasks.py"
+        ).read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
-        self.assertIn("-m venv .venv", makefile)
-        self.assertIn("python3.12-venv", makefile)
+        self.assertIn(
+            '"python3.12" "./scripts/project_tasks.py" setup',
+            makefile,
+        )
+        self.assertIn("python3.12-venv", task_script)
         self.assertIn("python3.12-venv", readme)
         self.assertIn(". .venv/bin/activate", readme)
         self.assertIn("Linux and macOS", readme)
@@ -62,7 +71,10 @@ class ProjectLayoutTest(unittest.TestCase):
         metadata = (ROOT / "project.toml").read_text(encoding="utf-8")
 
         self.assertIn("lock:", makefile)
-        self.assertIn(".venv/bin/pip-compile", makefile)
+        self.assertIn(
+            '"./.venv/bin/python" "./scripts/project_tasks.py" lock',
+            makefile,
+        )
         self.assertRegex(lock, r"(?m)^pip-tools==\d")
         self.assertIn('lock = "make lock"', metadata)
 

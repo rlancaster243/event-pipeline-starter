@@ -1,35 +1,48 @@
-PYTHON ?= python3.12
-PROJECT_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-DUCKDB_PATH ?= $(PROJECT_ROOT)/data/event_pipeline_starter.duckdb
-
-.PHONY: setup lock structural-validation typecheck dbt-debug clean-artifacts
+.PHONY: setup lock structural-validation typecheck dbt-debug generate load transform strict-transform test clean-artifacts clean pipeline-core pipeline rebuild
 
 setup:
-	@if ! $(PYTHON) -m venv .venv; then \
-		printf '%s\n' \
-			"error: $(PYTHON) could not create .venv with pip." \
-			"Install Python venv/ensurepip support and retry." \
-			"Debian/Ubuntu: sudo apt-get install python3.12-venv" >&2; \
-		exit 1; \
-	fi
-	.venv/bin/python -m pip install --upgrade pip
-	.venv/bin/python -m pip install --requirement requirements.txt
+	"python3.12" "./scripts/project_tasks.py" setup
 
 lock:
-	@test -x .venv/bin/pip-compile || (echo "error: pip-compile is unavailable; run 'make setup' first." >&2; exit 1)
-	.venv/bin/pip-compile --strip-extras --resolver=backtracking --output-file=requirements.txt requirements.in
+	"./.venv/bin/python" "./scripts/project_tasks.py" lock
 
 structural-validation:
-	$(PYTHON) tests/unit/test_project_structure.py
-	$(PYTHON) tests/integration/test_project_layout.py
+	"./.venv/bin/python" "./scripts/project_tasks.py" structural-validation
 
 typecheck:
-	.venv/bin/mypy --strict ingestion/src ingestion/tests --explicit-package-bases
+	"./.venv/bin/python" "./scripts/project_tasks.py" typecheck
 
 dbt-debug:
-	DUCKDB_PATH="$(DUCKDB_PATH)" .venv/bin/dbt debug --project-dir transform/dbt --profiles-dir transform/dbt
+	"./.venv/bin/python" "./scripts/project_tasks.py" dbt-debug
+
+generate:
+	"./.venv/bin/python" "./scripts/project_tasks.py" generate
+
+load:
+	"./.venv/bin/python" "./scripts/project_tasks.py" load
+
+transform:
+	"./.venv/bin/python" "./scripts/project_tasks.py" transform
+
+strict-transform:
+	"./.venv/bin/python" "./scripts/project_tasks.py" strict-transform
+
+test:
+	"./.venv/bin/python" "./scripts/project_tasks.py" test
 
 clean-artifacts:
-	rm -rf .pytest_cache transform/dbt/target transform/dbt/logs transform/dbt/dbt_packages transform/dbt/packages transform/dbt/.user.yml
-	find ingestion tests -type d -name __pycache__ -prune -exec rm -rf {} +
-	find data -type f \( -name '*.jsonl' -o -name '*.duckdb' -o -name '*.duckdb.wal' \) -delete
+	"./.venv/bin/python" "./scripts/project_tasks.py" clean-artifacts
+
+clean: clean-artifacts
+
+# Core data work only; suitable for end-to-end checks that must not recurse into pytest.
+pipeline-core:
+	"./.venv/bin/python" "./scripts/project_tasks.py" pipeline-core
+
+# Incremental by design: reruns deterministic generation and idempotent loading.
+pipeline:
+	"./.venv/bin/python" "./scripts/project_tasks.py" pipeline
+
+# Explicit clean-state execution. This is the only aggregate target that cleans first.
+rebuild:
+	"./.venv/bin/python" "./scripts/project_tasks.py" rebuild
