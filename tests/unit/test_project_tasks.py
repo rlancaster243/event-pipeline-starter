@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 
-
 ROOT = Path(__file__).parents[2]
 TASK_SCRIPT = ROOT / "scripts" / "project_tasks.py"
 

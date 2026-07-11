@@ -9,7 +9,6 @@ from pathlib import Path
 import duckdb
 import pytest
 
-
 ROOT = Path(__file__).parents[2]
 MAKEFILE = ROOT / "Makefile"
 TASK_SCRIPT = ROOT / "scripts" / "project_tasks.py"
@@ -144,9 +143,10 @@ def test_makefile_uses_portable_make_syntax_and_required_targets() -> None:
     assert TASK_SCRIPT.is_file()
     for target in REQUIRED_TARGETS:
         assert f"{target}:" in makefile
-        assert target in next(
-            line for line in makefile.splitlines() if line.startswith(".PHONY:")
-        ).split()
+        assert (
+            target
+            in next(line for line in makefile.splitlines() if line.startswith(".PHONY:")).split()
+        )
     for gnu_only in (
         "$(abspath",
         "$(dir",
@@ -361,19 +361,15 @@ def test_real_pipeline_core_is_idempotent_without_pytest_recursion(
     assert first.returncode == 0, first.stdout + first.stderr
     database = project_root / "data/event_pipeline_starter.duckdb"
     with duckdb.connect(str(database), read_only=True) as connection:
-        assert connection.execute("select count(*) from raw.events").fetchone() == (
-            49_970,
+        assert connection.execute("select count(*) from raw.events").fetchone() == (49_970,)
+        assert connection.execute("select count(*) from analytics_marts.fct_events").fetchone() == (
+            49_950,
         )
-        assert connection.execute(
-            "select count(*) from analytics_marts.fct_events"
-        ).fetchone() == (49_950,)
 
     second = _run_make(project_root, "pipeline-core")
     assert second.returncode == 0, second.stdout + second.stderr
     with duckdb.connect(str(database), read_only=True) as connection:
-        assert connection.execute("select count(*) from raw.events").fetchone() == (
-            49_970,
+        assert connection.execute("select count(*) from raw.events").fetchone() == (49_970,)
+        assert connection.execute("select count(*) from analytics_marts.fct_events").fetchone() == (
+            49_950,
         )
-        assert connection.execute(
-            "select count(*) from analytics_marts.fct_events"
-        ).fetchone() == (49_950,)

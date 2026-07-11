@@ -41,17 +41,14 @@ class ProjectLayoutTest(unittest.TestCase):
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
 
         self.assertIn(
-            '"./.venv/bin/python" "./scripts/project_tasks.py" '
-            "structural-validation",
+            '"./.venv/bin/python" "./scripts/project_tasks.py" structural-validation',
             makefile,
         )
         self.assertNotIn("../../scripts", makefile)
 
     def test_setup_documents_actionable_venv_failure(self) -> None:
         makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-        task_script = (
-            ROOT / "scripts" / "project_tasks.py"
-        ).read_text(encoding="utf-8")
+        task_script = (ROOT / "scripts" / "project_tasks.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
         self.assertIn(

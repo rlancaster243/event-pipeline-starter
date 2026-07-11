@@ -5,14 +5,11 @@ import os
 import subprocess
 from pathlib import Path
 
-
 ROOT = Path(__file__).parents[2]
 DBT_PROJECT = ROOT / "transform" / "dbt"
 
 
-def _dbt_list(
-    tmp_path: Path, *selection: str
-) -> set[tuple[str, str]]:
+def _dbt_list(tmp_path: Path, *selection: str) -> set[tuple[str, str]]:
     environment = os.environ.copy()
     environment["DUCKDB_PATH"] = str(tmp_path / "relations.duckdb")
     result = subprocess.run(
@@ -120,7 +117,4 @@ def test_strict_selector_excludes_only_source_anomaly_observation(
         "accepted_values_int_valid_events_event_type" in unique_id
         for unique_id, _ in strict_resources
     )
-    assert any(
-        unique_id.endswith(".no_future_events")
-        for unique_id, _ in strict_resources
-    )
+    assert any(unique_id.endswith(".no_future_events") for unique_id, _ in strict_resources)

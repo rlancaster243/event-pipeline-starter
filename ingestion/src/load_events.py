@@ -3,13 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Mapping, Sequence
 
 import duckdb
-
 
 DEFAULT_INPUT = Path("data/raw/events.jsonl")
 DEFAULT_DATABASE = Path("data/warehouse.duckdb")
@@ -96,9 +95,7 @@ def load_events(
         duplicate_rows_skipped = in_file_duplicates + existing_duplicates
         _insert_absent_staged_events(connection)
 
-        current_rows_result = connection.execute(
-            "SELECT COUNT(*) FROM raw.events"
-        ).fetchone()
+        current_rows_result = connection.execute("SELECT COUNT(*) FROM raw.events").fetchone()
         if current_rows_result is None:
             raise RuntimeError("Could not count rows in raw.events")
         current_rows = current_rows_result[0]
@@ -110,23 +107,20 @@ def load_events(
                 connection.execute("ROLLBACK")
             except BaseException as rollback_error:
                 primary_error.add_note(
-                    "Additional failure while rolling back DuckDB transaction: "
-                    f"{rollback_error}"
+                    f"Additional failure while rolling back DuckDB transaction: {rollback_error}"
                 )
         try:
             connection.close()
         except BaseException as close_error:
             primary_error.add_note(
-                "Additional failure while closing DuckDB connection: "
-                f"{close_error}"
+                f"Additional failure while closing DuckDB connection: {close_error}"
             )
         raise
     try:
         connection.close()
     except BaseException as close_error:
         raise CleanupError(
-            "Failed to close DuckDB connection after successful load: "
-            f"{close_error}"
+            f"Failed to close DuckDB connection after successful load: {close_error}"
         ) from close_error
 
     return LoadStatistics(
@@ -154,10 +148,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Rows accepted: {statistics.rows_accepted}")
     print(f"Rows rejected: {statistics.rows_rejected}")
     print(f"Duplicate rows skipped: {statistics.duplicate_rows_skipped}")
-    print(
-        "Rows currently in raw.events: "
-        f"{statistics.rows_currently_in_raw_events}"
-    )
+    print(f"Rows currently in raw.events: {statistics.rows_currently_in_raw_events}")
     return 0
 
 
@@ -280,7 +271,7 @@ def _staged_event_row(
         event.country_code,
         event.content_type,
         event.success,
-        datetime.now(timezone.utc),
+        datetime.now(UTC),
     )
 
 

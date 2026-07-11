@@ -12,9 +12,7 @@ from typing import TextIO
 
 import pandas as pd
 import pytest
-
 from ingestion.src import generate_events as generator
-
 
 ROOT = Path(__file__).parents[2]
 EXPECTED_KEYS = {
@@ -34,10 +32,7 @@ VALID_COUNTRY_CODES = {"AU", "BR", "CA", "DE", "GB", "IN", "JP", "US"}
 
 
 def _read_records(path: Path) -> list[dict[str, object]]:
-    return [
-        json.loads(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
-    ]
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
 def test_generate_events_writes_exact_schema_and_requested_count(tmp_path: Path) -> None:
@@ -131,9 +126,7 @@ def test_anomaly_groups_are_exact_and_disjoint(tmp_path: Path) -> None:
     assert null_id.sum() == 10
     assert invalid_type.sum() == 10
     assert future.sum() == 10
-    anomaly_masks = pd.concat(
-        [duplicate_extra, null_id, invalid_type, future], axis=1
-    )
+    anomaly_masks = pd.concat([duplicate_extra, null_id, invalid_type, future], axis=1)
     assert (anomaly_masks.sum(axis=1) <= 1).all()
     assert frame.loc[duplicate_extra, "event_id"].notna().all()
 
@@ -366,16 +359,14 @@ def test_atomic_write_cleans_up_after_replace_failure(tmp_path: Path) -> None:
 
 
 def test_summary_is_immutable_and_reports_anomaly_counts(tmp_path: Path) -> None:
-    summary = generator.generate_events(
-        output=tmp_path / "events.jsonl", count=50, seed=2
-    )
+    summary = generator.generate_events(output=tmp_path / "events.jsonl", count=50, seed=2)
 
     assert summary.anomalies.duplicate_event_ids == 20
     assert summary.anomalies.null_event_ids == 10
     assert summary.anomalies.invalid_event_types == 10
     assert summary.anomalies.future_timestamps == 10
     with pytest.raises(FrozenInstanceError):
-        setattr(summary, "rows", 1)
+        summary.rows = 1  # type: ignore[misc]
 
 
 def test_cli_uses_defaults_without_running_full_generation(
@@ -383,9 +374,7 @@ def test_cli_uses_defaults_without_running_full_generation(
 ) -> None:
     calls: list[tuple[Path, int, int]] = []
 
-    def fake_generate_events(
-        output: Path, count: int, seed: int
-    ) -> generator.GenerationSummary:
+    def fake_generate_events(output: Path, count: int, seed: int) -> generator.GenerationSummary:
         calls.append((output, count, seed))
         return generator.GenerationSummary(
             output_path=output,
@@ -398,9 +387,7 @@ def test_cli_uses_defaults_without_running_full_generation(
 
     assert generator.main([]) == 0
 
-    assert calls == [
-        (generator.DEFAULT_OUTPUT, generator.DEFAULT_COUNT, generator.DEFAULT_SEED)
-    ]
+    assert calls == [(generator.DEFAULT_OUTPUT, generator.DEFAULT_COUNT, generator.DEFAULT_SEED)]
     stdout = capsys.readouterr().out
     assert "data/raw/events.jsonl" in stdout
     assert "rows=50000" in stdout
@@ -416,9 +403,7 @@ def test_cli_honors_output_count_and_seed_overrides(
 ) -> None:
     output = tmp_path / "cli-events.jsonl"
 
-    assert generator.main(
-        ["--output", str(output), "--count", "50", "--seed", "88"]
-    ) == 0
+    assert generator.main(["--output", str(output), "--count", "50", "--seed", "88"]) == 0
 
     assert len(_read_records(output)) == 50
     stdout = capsys.readouterr().out

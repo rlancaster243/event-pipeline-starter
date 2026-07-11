@@ -6,7 +6,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-
 ROOT = Path(__file__).parents[2]
 WORKFLOW = ROOT / ".github/workflows/pipeline.yml"
 DECISION = ROOT / "docs/decisions/0001-local-warehouse-and-orchestration.md"
@@ -97,8 +96,7 @@ def test_standalone_workflow_is_safe_and_runs_clean_state_pipeline() -> None:
     setup_python = next(
         step
         for step in steps
-        if step.get("uses")
-        == "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"
+        if step.get("uses") == "actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1"
     )
     assert setup_python["with"] == {
         "python-version": "3.12",
@@ -150,9 +148,7 @@ def test_readme_covers_operation_results_quality_and_export_boundary() -> None:
 
 
 def test_all_markdown_guidance_has_no_unresolved_markers() -> None:
-    unresolved_marker = re.compile(
-        r"(?mi)^\s*(?:[-*]\s*)?(?:TODO|TBD)(?:\s*:|\s*$)"
-    )
+    unresolved_marker = re.compile(r"(?mi)^\s*(?:[-*]\s*)?(?:TODO|TBD)(?:\s*:|\s*$)")
     for path in GENERATED_DOCS:
         text = _read_project_file(path)
         assert len(text.splitlines()) >= 12, path
@@ -201,16 +197,9 @@ def test_guidance_discovery_rejects_symlinks_without_following_them(
 
 def test_documented_make_commands_and_decision_record_exist() -> None:
     makefile = _read_project_file(ROOT / "Makefile")
-    targets = {
-        match.group(1)
-        for match in re.finditer(r"(?m)^([a-z][a-z0-9-]*):", makefile)
-    }
-    documented = "\n".join(
-        _read_project_file(path) for path in PRIMARY_DOCUMENTATION
-    )
-    referenced_targets = set(
-        re.findall(r"`make ([a-z][a-z0-9-]*)`", documented)
-    )
+    targets = {match.group(1) for match in re.finditer(r"(?m)^([a-z][a-z0-9-]*):", makefile)}
+    documented = "\n".join(_read_project_file(path) for path in PRIMARY_DOCUMENTATION)
+    referenced_targets = set(re.findall(r"`make ([a-z][a-z0-9-]*)`", documented))
 
     assert referenced_targets <= targets
     text = _read_project_file(DECISION)

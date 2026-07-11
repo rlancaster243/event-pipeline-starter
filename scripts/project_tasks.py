@@ -5,9 +5,8 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Callable, Sequence
-
 
 Runner = Callable[..., object]
 
@@ -85,9 +84,7 @@ class ProjectTasks:
     def lock(self) -> None:
         pip_compile = self.venv / "bin" / "pip-compile"
         if not os.access(pip_compile, os.X_OK):
-            raise RuntimeError(
-                "pip-compile is unavailable; run 'make setup' first."
-            )
+            raise RuntimeError("pip-compile is unavailable; run 'make setup' first.")
         self._run(
             [
                 str(pip_compile),
@@ -100,12 +97,8 @@ class ProjectTasks:
 
     def structural_validation(self) -> None:
         python = self._venv_executable("python")
-        self._run(
-            [python, str(self.root / "tests/unit/test_project_structure.py")]
-        )
-        self._run(
-            [python, str(self.root / "tests/integration/test_project_layout.py")]
-        )
+        self._run([python, str(self.root / "tests/unit/test_project_structure.py")])
+        self._run([python, str(self.root / "tests/integration/test_project_layout.py")])
 
     def typecheck(self) -> None:
         self._run(
@@ -226,8 +219,7 @@ class ProjectTasks:
             parent /= part
             if parent.is_symlink():
                 raise ValueError(
-                    "Refusing to delete through a symlinked project directory: "
-                    f"{parent}"
+                    f"Refusing to delete through a symlinked project directory: {parent}"
                 )
         if path.is_symlink():
             path.unlink()
@@ -275,9 +267,7 @@ _TARGET_METHODS = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Run fixed, project-local event pipeline tasks."
-    )
+    parser = argparse.ArgumentParser(description="Run fixed, project-local event pipeline tasks.")
     parser.add_argument("target", choices=tuple(_TARGET_METHODS))
     arguments = parser.parse_args(argv)
     tasks = ProjectTasks()

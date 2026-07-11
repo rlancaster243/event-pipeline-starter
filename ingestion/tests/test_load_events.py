@@ -8,7 +8,6 @@ from typing import Any
 
 import duckdb
 import pytest
-
 from ingestion.src import generate_events as generator
 from ingestion.src import load_events as loader
 
@@ -40,9 +39,7 @@ class _ConnectionProxy:
         self.connection = connection
         self.last_query = ""
 
-    def execute(
-        self, query: str, parameters: Any = None
-    ) -> _ConnectionProxy:
+    def execute(self, query: str, parameters: Any = None) -> _ConnectionProxy:
         self.last_query = " ".join(query.lower().split())
         if parameters is None:
             self.connection.execute(query)
@@ -56,9 +53,7 @@ class _ConnectionProxy:
     def fetchall(self) -> list[tuple[Any, ...]]:
         return self.connection.fetchall()
 
-    def executemany(
-        self, query: str, parameters: list[tuple[object, ...]]
-    ) -> _ConnectionProxy:
+    def executemany(self, query: str, parameters: list[tuple[object, ...]]) -> _ConnectionProxy:
         self.connection.executemany(query, parameters)
         return self
 
@@ -137,9 +132,7 @@ def test_blank_malformed_and_non_object_json_are_rejected(tmp_path: Path) -> Non
         ("success", 1),
     ],
 )
-def test_wrong_scalar_types_are_rejected(
-    tmp_path: Path, field: str, invalid_value: object
-) -> None:
+def test_wrong_scalar_types_are_rejected(tmp_path: Path, field: str, invalid_value: object) -> None:
     input_path = tmp_path / "events.jsonl"
     _write_jsonl(input_path, _event(**{field: invalid_value}))
 
@@ -150,9 +143,7 @@ def test_wrong_scalar_types_are_rejected(
 
 
 @pytest.mark.parametrize("event_id", [None, "", "   "])
-def test_null_or_empty_event_id_is_rejected(
-    tmp_path: Path, event_id: object
-) -> None:
+def test_null_or_empty_event_id_is_rejected(tmp_path: Path, event_id: object) -> None:
     input_path = tmp_path / "events.jsonl"
     _write_jsonl(input_path, _event(event_id=event_id))
 
@@ -261,10 +252,7 @@ def test_large_existing_table_is_deduplicated_without_fetching_ids(
 
     class NoWarehouseIdFetchConnection(_ConnectionProxy):
         def fetchall(self) -> list[tuple[Any, ...]]:
-            if (
-                self.last_query
-                == "select event_id from raw.events"
-            ):
+            if self.last_query == "select event_id from raw.events":
                 raise AssertionError("warehouse IDs were fetched into Python")
             return super().fetchall()
 
@@ -290,10 +278,7 @@ def test_input_ids_are_staged_in_bounded_batches_and_first_occurrence_wins(
 ) -> None:
     input_path = tmp_path / "events.jsonl"
     database_path = tmp_path / "warehouse.duckdb"
-    records = [
-        _event(f"event-{index}", event_type="first")
-        for index in range(2_050)
-    ]
+    records = [_event(f"event-{index}", event_type="first") for index in range(2_050)]
     records.append(_event("event-0", event_type="second"))
     _write_jsonl(input_path, *records)
     original_connect = duckdb.connect
@@ -355,9 +340,7 @@ def test_schema_types_constraints_and_ingested_at(tmp_path: Path) -> None:
     with duckdb.connect(str(database_path)) as connection:
         columns = {
             row[1]: (row[2], row[3])
-            for row in connection.execute(
-                "PRAGMA table_info('raw.events')"
-            ).fetchall()
+            for row in connection.execute("PRAGMA table_info('raw.events')").fetchall()
         }
         assert columns == {
             "event_id": ("VARCHAR", True),
@@ -370,9 +353,7 @@ def test_schema_types_constraints_and_ingested_at(tmp_path: Path) -> None:
             "success": ("BOOLEAN", True),
             "ingested_at": ("TIMESTAMP WITH TIME ZONE", True),
         }
-        ingested_at_result = connection.execute(
-            "SELECT ingested_at FROM raw.events"
-        ).fetchone()
+        ingested_at_result = connection.execute("SELECT ingested_at FROM raw.events").fetchone()
         assert ingested_at_result is not None
         ingested_at = ingested_at_result[0]
         assert isinstance(ingested_at, datetime)
@@ -403,9 +384,7 @@ def test_transaction_rolls_back_all_inserts_after_injected_failure(
         original_insert(connection)
         raise duckdb.IOException("injected insert failure")
 
-    monkeypatch.setattr(
-        loader, "_insert_absent_staged_events", fail_after_insert
-    )
+    monkeypatch.setattr(loader, "_insert_absent_staged_events", fail_after_insert)
 
     with pytest.raises(duckdb.IOException, match="injected insert failure"):
         loader.load_events(failing_input, database_path)
@@ -426,9 +405,7 @@ def test_rollback_and_close_failures_do_not_mask_primary_error(
     primary_error = duckdb.IOException("primary insert failure")
 
     class FailingCleanupConnection(_ConnectionProxy):
-        def execute(
-            self, query: str, parameters: Any = None
-        ) -> FailingCleanupConnection:
+        def execute(self, query: str, parameters: Any = None) -> FailingCleanupConnection:
             normalized_query = " ".join(query.lower().split())
             if normalized_query.startswith("insert into raw.events"):
                 raise primary_error
@@ -486,7 +463,7 @@ def test_statistics_are_immutable() -> None:
     statistics = loader.LoadStatistics(1, 1, 0, 0, 1)
 
     with pytest.raises(FrozenInstanceError):
-        setattr(statistics, "rows_read", 2)
+        statistics.rows_read = 2  # type: ignore[misc]
 
 
 def test_cli_prints_required_labels_and_honors_overrides(
@@ -496,9 +473,7 @@ def test_cli_prints_required_labels_and_honors_overrides(
     database_path = tmp_path / "warehouse.duckdb"
     _write_jsonl(input_path, _event())
 
-    exit_code = loader.main(
-        ["--input", str(input_path), "--database", str(database_path)]
-    )
+    exit_code = loader.main(["--input", str(input_path), "--database", str(database_path)])
 
     assert exit_code == 0
     assert capsys.readouterr().out.splitlines() == [
@@ -516,9 +491,7 @@ def test_cli_missing_input_exits_nonzero_with_actionable_stderr(
     missing = tmp_path / "missing.jsonl"
     database_path = tmp_path / "warehouse.duckdb"
 
-    exit_code = loader.main(
-        ["--input", str(missing), "--database", str(database_path)]
-    )
+    exit_code = loader.main(["--input", str(missing), "--database", str(database_path)])
 
     captured = capsys.readouterr()
     assert exit_code != 0

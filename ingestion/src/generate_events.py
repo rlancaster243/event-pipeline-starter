@@ -4,14 +4,14 @@ import argparse
 import os
 import random
 import tempfile
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Callable, Sequence, TextIO, cast
+from typing import TextIO, cast
 
 import pandas as pd
 from faker import Faker
-
 
 DEFAULT_OUTPUT = Path("data/raw/events.jsonl")
 DEFAULT_COUNT = 50_000
@@ -23,16 +23,10 @@ COUNTRY_CODES = ("AU", "BR", "CA", "DE", "GB", "IN", "JP", "US")
 CONTENT_TYPES = ("article", "audio", "live", "video")
 INVALID_EVENT_TYPE = "invalid_event_type"
 
-_HISTORICAL_START = int(
-    datetime(2020, 1, 1, tzinfo=timezone.utc).timestamp()
-)
-_HISTORICAL_END = int(
-    datetime(2024, 12, 31, 23, 59, 59, tzinfo=timezone.utc).timestamp()
-)
-_FUTURE_START = int(datetime(2099, 1, 1, tzinfo=timezone.utc).timestamp())
-_FUTURE_END = int(
-    datetime(2099, 12, 31, 23, 59, 59, tzinfo=timezone.utc).timestamp()
-)
+_HISTORICAL_START = int(datetime(2020, 1, 1, tzinfo=UTC).timestamp())
+_HISTORICAL_END = int(datetime(2024, 12, 31, 23, 59, 59, tzinfo=UTC).timestamp())
+_FUTURE_START = int(datetime(2099, 1, 1, tzinfo=UTC).timestamp())
+_FUTURE_END = int(datetime(2099, 12, 31, 23, 59, 59, tzinfo=UTC).timestamp())
 
 
 @dataclass(frozen=True)
@@ -94,6 +88,9 @@ class AtomicWriteOperations:
     serialize: Callable[[pd.DataFrame, TextIO], None] = _serialize_jsonl
     fsync: Callable[[int], None] = _fsync
     replace: Callable[[Path, Path], None] = _replace
+
+
+DEFAULT_ATOMIC_WRITE_OPERATIONS = AtomicWriteOperations()
 
 
 def generate_events(
@@ -161,34 +158,19 @@ def _build_events(
 
     base_count = count - anomalies.duplicate_event_ids
     historical_timestamps = [
-        _iso_timestamp(
-            random_values.randint(_HISTORICAL_START, _HISTORICAL_END)
-        )
+        _iso_timestamp(random_values.randint(_HISTORICAL_START, _HISTORICAL_END))
         for _ in range(base_count)
     ]
     frame = pd.DataFrame(
         {
             "event_id": [fake.unique.uuid4() for _ in range(base_count)],
             "event_timestamp": historical_timestamps,
-            "user_id": [
-                f"user_{random_values.randint(1, 5_000):05d}"
-                for _ in range(base_count)
-            ],
-            "application_id": [
-                random_values.choice(APPLICATION_IDS) for _ in range(base_count)
-            ],
-            "event_type": [
-                random_values.choice(EVENT_TYPES) for _ in range(base_count)
-            ],
-            "country_code": [
-                random_values.choice(COUNTRY_CODES) for _ in range(base_count)
-            ],
-            "content_type": [
-                random_values.choice(CONTENT_TYPES) for _ in range(base_count)
-            ],
-            "success": [
-                bool(random_values.getrandbits(1)) for _ in range(base_count)
-            ],
+            "user_id": [f"user_{random_values.randint(1, 5_000):05d}" for _ in range(base_count)],
+            "application_id": [random_values.choice(APPLICATION_IDS) for _ in range(base_count)],
+            "event_type": [random_values.choice(EVENT_TYPES) for _ in range(base_count)],
+            "country_code": [random_values.choice(COUNTRY_CODES) for _ in range(base_count)],
+            "content_type": [random_values.choice(CONTENT_TYPES) for _ in range(base_count)],
+            "success": [bool(random_values.getrandbits(1)) for _ in range(base_count)],
         }
     )
 
@@ -199,9 +181,7 @@ def _build_events(
     duplicate_end = duplicate_start + anomalies.duplicate_event_ids
 
     frame.loc[frame.index[:null_end], "event_id"] = None
-    frame.loc[frame.index[null_end:invalid_end], "event_type"] = (
-        INVALID_EVENT_TYPE
-    )
+    frame.loc[frame.index[null_end:invalid_end], "event_type"] = INVALID_EVENT_TYPE
     frame.loc[frame.index[invalid_end:future_end], "event_timestamp"] = [
         _iso_timestamp(random_values.randint(_FUTURE_START, _FUTURE_END))
         for _ in range(anomalies.future_timestamps)
@@ -209,25 +189,22 @@ def _build_events(
 
     duplicate_rows = frame.iloc[duplicate_start:duplicate_end].copy()
     duplicate_rows["event_type"] = [
-        random_values.choice(EVENT_TYPES)
-        for _ in range(anomalies.duplicate_event_ids)
+        random_values.choice(EVENT_TYPES) for _ in range(anomalies.duplicate_event_ids)
     ]
-    duplicate_rows["event_timestamp"] = historical_timestamps[
-        : anomalies.duplicate_event_ids
-    ]
+    duplicate_rows["event_timestamp"] = historical_timestamps[: anomalies.duplicate_event_ids]
 
     return pd.concat([frame, duplicate_rows], ignore_index=True)
 
 
 def _iso_timestamp(epoch_seconds: int) -> str:
-    return datetime.fromtimestamp(epoch_seconds, tz=timezone.utc).isoformat()
+    return datetime.fromtimestamp(epoch_seconds, tz=UTC).isoformat()
 
 
 def _atomic_write_jsonl(
     frame: pd.DataFrame,
     output: Path,
     *,
-    operations: AtomicWriteOperations = AtomicWriteOperations(),
+    operations: AtomicWriteOperations = DEFAULT_ATOMIC_WRITE_OPERATIONS,
 ) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary_path: Path | None = None
