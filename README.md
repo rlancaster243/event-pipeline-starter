@@ -93,14 +93,18 @@ batch. There is no production retention or freshness SLA, multi-writer
 coordination, correction/delete propagation, Airflow orchestration, cloud
 deployment, or real-time processing.
 
-## Standalone export and CI
+## CI
 
-The project-local workflow at `.github/workflows/pipeline.yml` installs locked
-dependencies and runs a clean-state rebuild with Python 3.12. GitHub does not
-discover nested workflows while this project remains under `projects/` in the
-Data Engineering Agent OS monorepo; it becomes active when this directory is
-exported as a standalone repository root. No duplicate monorepo workflow is
-maintained.
+GitHub Actions runs on every push and pull request via
+[`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml). It installs
+locked dependencies with Python 3.12 and runs a clean-state `make rebuild`.
+
+## Origin
+
+This project was developed in the
+[Data Engineering Agent OS](https://github.com/rlancaster243/DE-project-1)
+monorepo under `projects/event-pipeline-starter/`. The standalone repository
+preserves the same layout, tests, and CI workflow.
 
 Further evidence and rationale:
 [learning journal](docs/learning-journal.md) and

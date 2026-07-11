@@ -109,7 +109,7 @@ def test_standalone_workflow_is_safe_and_runs_clean_state_pipeline() -> None:
     assert "requirements.txt" in workflow_text
 
 
-def test_readme_covers_operation_results_quality_and_export_boundary() -> None:
+def test_readme_covers_operation_results_quality_and_ci() -> None:
     readme = _read_project_file(ROOT / "README.md")
     required_sections = (
         "## Problem",
@@ -120,7 +120,8 @@ def test_readme_covers_operation_results_quality_and_export_boundary() -> None:
         "## Observed reference run",
         "## Quality controls",
         "## Limitations",
-        "## Standalone export and CI",
+        "## CI",
+        "## Origin",
     )
     for section in required_sections:
         assert section in readme

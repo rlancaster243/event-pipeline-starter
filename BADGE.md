@@ -69,8 +69,8 @@ make strict-transform # fail on warnings except the tagged source observation
 make test             # 85 pytest cases
 ```
 
-Standalone export: copy this directory to its own repository root and run the
-workflow in [`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml).
+CI runs on every push and pull request via
+[`.github/workflows/pipeline.yml`](.github/workflows/pipeline.yml).
 
 ## Curriculum mapping
 
